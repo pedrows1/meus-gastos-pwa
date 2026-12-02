@@ -109,6 +109,11 @@ nav .plus svg{width:26px;height:26px}
 .ptr{position:fixed;top:0;left:0;right:0;text-align:center;font-size:13px;color:var(--ink2);padding:10px;transform:translateY(-100%);transition:transform .15s;z-index:6;pointer-events:none}
 @media (min-width:900px){.hrow{flex:1}.refresh{margin-left:12px}header .ctrls{margin-left:auto}}
 @media (prefers-reduced-motion:reduce){.refresh.gira svg{animation:none}}
+/* telas de entrada: sem menu, tudo centralizado */
+body.semnav{padding:0!important}
+body.semnav header{display:none}
+body.semnav main{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px 16px;max-width:none}
+body.semnav .login{margin:0 auto}
 /* login */
 .login{max-width:380px;margin:12vh auto 0;text-align:center;padding:0 20px}
 .login img{width:84px;height:84px}
@@ -298,14 +303,14 @@ function falha(e,onde){
 }
 
 function telaLogin(msg){
-  D=null;$('nav').style.display='none';$('atualizar').style.display='none';$('ctrls').innerHTML='';$('titulo').textContent='';
+  D=null;document.body.classList.add('semnav');$('nav').style.display='none';$('atualizar').style.display='none';$('ctrls').innerHTML='';$('titulo').textContent='';
   document.querySelectorAll('.view').forEach(function(e){e.classList.remove('on')});
   var l=$('loading');l.style.display='block';l.className='login';
   l.innerHTML='<img src="icons/icon-192.png" alt=""><h2>Meus gastos</h2><div class="muted">Entre com a conta Google onde está a sua planilha de orçamento.</div><button class="btn" id="entrar">Entrar com Google</button><div class="err">'+esc(msg||'')+'</div>';
   $('entrar').onclick=function(){this.disabled=true;this.textContent='Abrindo o Google…';pedirLogin(function(e){if(e)return telaLogin(e.message);localStorage.setItem('mg_ok','1');carregar()})};
 }
 function telaPlanilha(msg){
-  D=null;$('nav').style.display='none';$('atualizar').style.display='none';$('ctrls').innerHTML='';$('titulo').textContent='';
+  D=null;document.body.classList.add('semnav');$('nav').style.display='none';$('atualizar').style.display='none';$('ctrls').innerHTML='';$('titulo').textContent='';
   document.querySelectorAll('.view').forEach(function(e){e.classList.remove('on')});
   var l=$('loading');l.style.display='block';l.className='login';
   l.innerHTML='<img src="icons/icon-192.png" alt=""><h2>Qual é a sua planilha?</h2><div class="muted">Abra a sua planilha de orçamento no Google Planilhas, copie o link da barra de endereço e cole aqui.</div><input class="field" id="link" style="margin-top:18px" placeholder="https://docs.google.com/spreadsheets/d/…" value="'+esc(planilhaId()?'https://docs.google.com/spreadsheets/d/'+planilhaId()+'/edit':'')+'"><button class="btn" id="usar">Usar esta planilha</button><div class="err">'+esc(msg||'')+'</div><p class="muted" style="margin-top:18px">A planilha precisa ter as abas <b>Lançamentos</b> e <b>Resumo</b> no mesmo modelo do Orçamento.</p><button class="btn ghost" id="outra">Entrar com outra conta</button>';
@@ -327,7 +332,7 @@ function carregar(){
   API.getDados().then(receber).catch(function(e){if(e&&e.login)return telaLogin();telaPlanilha(e.message||String(e))});
 }
 function receber(d){
-  D=d;ultimaBusca=Date.now();$('loading').style.display='none';$('nav').style.display='';$('atualizar').style.display='flex';
+  D=d;document.body.classList.remove('semnav');ultimaBusca=Date.now();$('loading').style.display='none';$('nav').style.display='';$('atualizar').style.display='flex';
   var h=d.hoje.split('-').map(Number);
   if(S.ano==null){S.ano=h[0];S.mes=h[1]-1;S.rAno=h[0];S.lAno=String(h[0]);S.nData=d.hoje}
   render();
