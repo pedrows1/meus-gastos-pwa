@@ -234,13 +234,27 @@ function iniciarGoogle(cb){
   };tentar();
 }
 function pedirLogin(cb){iniciarGoogle(function(){tokenCb=cb;tokenClient.requestAccessToken({prompt:localStorage.getItem('mg_ok')?'':'consent',login_hint:localStorage.getItem('mg_email')||undefined})})}
+// renovação silenciosa: o Google não pergunta nada se a conta já autorizou o app
+function tokenExp(){try{return (JSON.parse(localStorage.getItem('mg_token')||'null')||{}).exp||0}catch(e){return 0}}
+var renovando=null;
+function renovar(){
+  if(!localStorage.getItem('mg_ok'))return Promise.reject({login:true});
+  if(renovando)return renovando;
+  renovando=new Promise(function(ok,nao){
+    var fim=false,t=setTimeout(function(){if(!fim){fim=true;tokenCb=null;nao({login:true})}},20000);
+    pedirLogin(function(e){if(fim)return;fim=true;clearTimeout(t);if(e)nao({login:true});else ok()});
+  }).then(function(){renovando=null},function(e){renovando=null;throw e});
+  return renovando;
+}
+// renova uns 5 minutos antes de vencer, com o app aberto
+setInterval(function(){if(!document.hidden&&localStorage.getItem('mg_ok')&&tokenExp()&&tokenExp()-Date.now()<5*60000)renovar().catch(function(){})},30000);
 
-function api(metodo,url,corpo){
+function api(metodo,url,corpo,repetiu){
   var t=lerToken();
-  if(!t)return Promise.reject({login:true});
+  if(!t){if(repetiu)return Promise.reject({login:true});return renovar().then(function(){return api(metodo,url,corpo,true)})}
   return fetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(planilhaId())+url,{method:metodo,cache:'no-store',headers:{'Authorization':'Bearer '+t,'Content-Type':'application/json'},body:corpo?JSON.stringify(corpo):undefined})
     .then(function(r){return r.json().then(function(j){
-      if(r.status===401){localStorage.removeItem('mg_token');throw {login:true}}
+      if(r.status===401){localStorage.removeItem('mg_token');if(repetiu)throw {login:true};return renovar().then(function(){return api(metodo,url,corpo,true)})}
       if(!r.ok){var m=(j.error&&j.error.message)||('Erro '+r.status);if(r.status===404||(r.status===403&&/permission|caller does not/i.test(m)&&!/API has not been used|disabled|scope/i.test(m)))m='Sua conta não tem acesso a essa planilha, ou o link está errado.';throw new Error(m)}
       return j})});
 }
@@ -322,7 +336,7 @@ function telaLogin(msg){
   D=null;document.body.classList.add('semnav');$('nav').style.display='none';$('atualizar').style.display='none';$('ctrls').innerHTML='';$('titulo').textContent='';
   document.querySelectorAll('.view').forEach(function(e){e.classList.remove('on')});
   var l=$('loading');l.style.display='block';l.className='login';
-  l.innerHTML='<img src="icons/icon-192.png" alt=""><h2>Meus gastos</h2><div class="muted">Entre com a conta Google onde está a sua planilha de orçamento.</div><button class="btn" id="entrar">Entrar com Google</button><div class="err">'+esc(msg||'')+'</div>';
+  l.innerHTML='<img src="icons/icon-192.png" alt=""><h2>Meus gastos</h2><div class="muted">'+(localStorage.getItem('mg_ok')?'O acesso do Google venceu. Um toque e você volta de onde parou.':'Entre com a conta Google onde está a sua planilha de orçamento.')+'</div><button class="btn" id="entrar">'+(localStorage.getItem('mg_ok')?'Toque para reconectar':'Entrar com Google')+'</button><div class="err">'+esc(msg||'')+'</div>';
   $('entrar').onclick=function(){this.disabled=true;this.textContent='Abrindo o Google…';pedirLogin(function(e){if(e)return telaLogin(e.message);localStorage.setItem('mg_ok','1');carregar()})};
 }
 function telaPlanilha(msg){
@@ -342,7 +356,7 @@ function sairConta(){
   ['mg_token','mg_planilha','mg_email','mg_ok'].forEach(function(k){localStorage.removeItem(k)});abaInfo=null;telaLogin();
 }
 function carregar(){
-  if(!lerToken())return telaLogin();
+  if(!lerToken()){if(!localStorage.getItem('mg_ok'))return telaLogin();var l0=$('loading');l0.className='loading';l0.style.display='block';l0.textContent='Reconectando…';return renovar().then(carregar,function(){telaLogin()})}
   if(!planilhaId())return telaPlanilha();
   var l=$('loading');l.className='loading';l.style.display='block';l.textContent='Carregando sua planilha…';
   API.getDados().then(receber).catch(function(e){if(e&&e.login)return telaLogin();telaPlanilha(e.message||String(e))});
@@ -548,8 +562,8 @@ var ultimaBusca=0, buscando=false, pendente=false;
 function atualizar(manual){
   if(manual&&buscando){pendente=true;return}
   if(!D||buscando||!planilhaId())return;
-  if(!lerToken()){ // o acesso do Google vence a cada 1 hora: renova e tenta de novo
-    if(manual)pedirLogin(function(e){if(e)toast('Entre de novo com o Google para atualizar');else atualizar(true)});
+  if(!lerToken()){ // o acesso do Google vence a cada 1 hora: renova sozinho e tenta de novo
+    renovar().then(function(){atualizar(manual)},function(){telaLogin()});
     return;
   }
   if(!manual&&$('sheetbg').classList.contains('on'))return;
