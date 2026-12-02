@@ -212,7 +212,7 @@ function sel(id,opts,val){return '<select class="sel" id="'+id+'">'+opts.map(fun
 /* ---------- Conta Google e planilha ---------- */
 var CLIENT_ID='743979381468-9jiliq7ohhv5lvdastaitcsud6ru1c6n.apps.googleusercontent.com';
 var SCOPE='https://www.googleapis.com/auth/spreadsheets';
-var ABA_LANC='Lançamentos', ABA_RESUMO='Resumo';
+var ABA_LANC='Lançamentos', ABA_RESUMO='Resumo', ABA_CONFIG='Configurações';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var PAGAMENTOS=['Pix','Cartão','Débito','Dinheiro'];
 var tokenClient=null, tokenCb=null;
@@ -248,15 +248,17 @@ var abaInfo=null;
 function infoAbas(){
   if(abaInfo)return Promise.resolve(abaInfo);
   return api('GET','?fields=properties.title,sheets.properties(sheetId,title,gridProperties.rowCount)').then(function(j){
-    var s=(j.sheets||[]).map(function(x){return x.properties}).filter(function(p){return p.title===ABA_LANC})[0];
+    var todas=(j.sheets||[]).map(function(x){return x.properties});var s=todas.filter(function(p){return p.title===ABA_LANC})[0];var temConfig=todas.some(function(p){return p.title===ABA_CONFIG});
     if(!s)throw new Error('A planilha precisa ter uma aba chamada "'+ABA_LANC+'".');
-    abaInfo={id:s.sheetId,linhas:s.gridProperties.rowCount,titulo:j.properties.title};return abaInfo});
+    abaInfo={id:s.sheetId,linhas:s.gridProperties.rowCount,titulo:j.properties.title,config:temConfig};return abaInfo});
 }
 
 var API={
   getDados:function(){
-    return infoAbas().then(function(){
-      return api('GET','/values:batchGet?ranges='+rng(ABA_LANC,'B2:I')+'&ranges='+rng(ABA_RESUMO,'P2:S16')+'&ranges='+rng(ABA_RESUMO,'P18:S30')+'&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER');
+    return infoAbas().then(function(info){
+      // previsto e renda: aba Configurações (oculta); planilhas antigas usam Resumo P:S
+      var prev=info.config?rng(ABA_CONFIG,'A2:D16'):rng(ABA_RESUMO,'P2:S16'), rend=info.config?rng(ABA_CONFIG,'A18:D30'):rng(ABA_RESUMO,'P18:S30');
+      return api('GET','/values:batchGet?ranges='+rng(ABA_LANC,'B2:I')+'&ranges='+prev+'&ranges='+rend+'&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER');
     }).then(function(j){
       var vr=j.valueRanges, linhas=vr[0].values||[], lanc=[];
       linhas.forEach(function(r,i){
