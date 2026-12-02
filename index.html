@@ -238,7 +238,7 @@ function pedirLogin(cb){iniciarGoogle(function(){tokenCb=cb;tokenClient.requestA
 function api(metodo,url,corpo){
   var t=lerToken();
   if(!t)return Promise.reject({login:true});
-  return fetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(planilhaId())+url,{method:metodo,headers:{'Authorization':'Bearer '+t,'Content-Type':'application/json'},body:corpo?JSON.stringify(corpo):undefined})
+  return fetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(planilhaId())+url,{method:metodo,cache:'no-store',headers:{'Authorization':'Bearer '+t,'Content-Type':'application/json'},body:corpo?JSON.stringify(corpo):undefined})
     .then(function(r){return r.json().then(function(j){
       if(r.status===401){localStorage.removeItem('mg_token');throw {login:true}}
       if(!r.ok){var m=(j.error&&j.error.message)||('Erro '+r.status);if(r.status===404||(r.status===403&&/permission|caller does not/i.test(m)&&!/API has not been used|disabled|scope/i.test(m)))m='Sua conta não tem acesso a essa planilha, ou o link está errado.';throw new Error(m)}
@@ -544,9 +544,14 @@ function salvar(){
 document.querySelectorAll('nav button[data-v]').forEach(function(b){b.onclick=function(){ir(b.dataset.v)}});
 $('trocar').onclick=function(){telaPlanilha()};
 /* ---------- Atualização automática ---------- */
-var ultimaBusca=0, buscando=false;
+var ultimaBusca=0, buscando=false, pendente=false;
 function atualizar(manual){
-  if(!D||buscando||!lerToken()||!planilhaId())return;
+  if(manual&&buscando){pendente=true;return}
+  if(!D||buscando||!planilhaId())return;
+  if(!lerToken()){ // o acesso do Google vence a cada 1 hora: renova e tenta de novo
+    if(manual)pedirLogin(function(e){if(e)toast('Entre de novo com o Google para atualizar');else atualizar(true)});
+    return;
+  }
   if(!manual&&$('sheetbg').classList.contains('on'))return;
   buscando=true;ultimaBusca=Date.now();var b=$('atualizar');b.classList.add('gira');
   API.getDados().then(function(d){
@@ -555,7 +560,7 @@ function atualizar(manual){
     window.scrollTo(0,y);
     if(manual)toast('Dados atualizados');
   }).catch(function(e){if(e&&e.login)return telaLogin();if(manual)toast('Não consegui atualizar: '+(e.message||e))})
-  .then(function(){buscando=false;b.classList.remove('gira')});
+  .then(function(){buscando=false;b.classList.remove('gira');if(pendente){pendente=false;atualizar(true)}});
 }
 $('atualizar').onclick=function(){atualizar(true)};
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-ultimaBusca>5000)atualizar(false)});
