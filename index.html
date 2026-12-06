@@ -208,6 +208,8 @@ function anos(){var s={};D.lancamentos.forEach(function(l){s[l.ano]=1});return O
 function colAno(tab,ano){return tab[0].map(Number).indexOf(Number(ano))}
 function previsto(cat,ano){var c=colAno(D.previsto,ano);if(c<1)return 0;for(var i=1;i<D.previsto.length;i++)if(D.previsto[i][0]===cat)return Number(D.previsto[i][c])||0;return 0}
 function previstoTotal(ano){return D.categorias.filter(function(c){return c!==CARTAO}).reduce(function(t,c){return t+previsto(c,ano)},0)}
+// gasto no cartão do mês: tabela da Configurações; planilhas sem ela somam os lançamentos da categoria
+function cartao(mesIdx,ano){if(!D.cartao){var m=D.meses[mesIdx];return D.lancamentos.reduce(function(t,l){return t+(l.ano===ano&&l.mes===m&&l.cat===CARTAO&&l.valor?l.valor:0)},0)}var c=colAno(D.cartao,ano);if(c<1)return 0;return Number(D.cartao[mesIdx+1][c])||0}
 function renda(mesIdx,ano){var c=colAno(D.renda,ano);if(c<1)return 0;return Number(D.renda[mesIdx+1][c])||0}
 function nivel(v,p){if(!v)return '';if(!p)return 'ln';var r=v/p;return r<=1?'l0':r<=1.5?'l1':r<=2.5?'l2':'l3'}
 function corNivel(v,p){var n=nivel(v,p);return n==='l0'?'#1d9e75':n==='l1'?'#e0a54a':n==='l2'?'#e48a5c':n==='l3'?'#d9583f':'#b4b7bc'}
@@ -277,7 +279,7 @@ var API={
     return infoAbas().then(function(info){
       // previsto e renda: aba Configurações (oculta); planilhas antigas usam Resumo P:S
       var prev=info.config?rng(ABA_CONFIG,'A2:D16'):rng(ABA_RESUMO,'P2:S16'), rend=info.config?rng(ABA_CONFIG,'A18:D30'):rng(ABA_RESUMO,'P18:S30');
-      return api('GET','/values:batchGet?ranges='+rng(ABA_LANC,'B2:I')+'&ranges='+prev+'&ranges='+rend+'&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER');
+      return api('GET','/values:batchGet?ranges='+rng(ABA_LANC,'B2:I')+'&ranges='+prev+'&ranges='+rend+(info.config?'&ranges='+rng(ABA_CONFIG,'A32:D44'):'')+'&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER');
     }).then(function(j){
       var vr=j.valueRanges, linhas=vr[0].values||[], lanc=[];
       linhas.forEach(function(r,i){
@@ -287,8 +289,10 @@ var API={
       var pad=function(t,n){t=t||[];return t.map(function(r){r=r.slice();while(r.length<n)r.push('');return r})};
       var previsto=pad(vr[1].values,4), renda=pad(vr[2].values,4);
       while(renda.length<13)renda.push(['','','','']);
+      var cart=vr[3]&&vr[3].values&&String(vr[3].values[0][0]||'').trim()==='Cartão'?pad(vr[3].values,4):null;
+      if(cart)while(cart.length<13)cart.push(['','','','']);
       var cats=previsto.slice(1).map(function(r){return String(r[0]||'').trim()}).filter(Boolean);
-      return {lancamentos:lanc,previsto:previsto,renda:renda,categorias:cats,meses:MESES,pagamentos:PAGAMENTOS,hoje:hojeISO(),ultima:linhas.length+1};
+      return {lancamentos:lanc,previsto:previsto,renda:renda,cartao:cart,categorias:cats,meses:MESES,pagamentos:PAGAMENTOS,hoje:hojeISO(),ultima:linhas.length+1};
     });
   },
   addGasto:function(g){
@@ -308,12 +312,15 @@ var API={
       });
     }).then(API.getDados);
   },
-  setRenda:function(mesIdx,ano,valor){
+  setRenda:function(mesIdx,ano,valor){return API.setMes(18,'renda',mesIdx,ano,valor)},
+  // tabelas por mês na Configurações: cabeçalho na linha 18 (Renda) ou 32 (Cartão), meses logo abaixo
+  setMes:function(linhaCab,nome,mesIdx,ano,valor){
     return infoAbas().then(function(info){
-      var aba=info.config?ABA_CONFIG:ABA_RESUMO, c0=info.config?0:15, linhaCab=18; // cabeçalho "Renda | 2024 | 2025 | 2026"
+      if(!info.config&&linhaCab!==18)throw new Error('Esta planilha não tem a aba Configurações.');
+      var aba=info.config?ABA_CONFIG:ABA_RESUMO, c0=info.config?0:15;
       return api('GET','/values/'+rng(aba,(info.config?'A':'P')+linhaCab+':'+(info.config?'Z':'Z')+linhaCab)+'?valueRenderOption=UNFORMATTED_VALUE').then(function(j){
         var cab=(j.values||[[]])[0], k=cab.map(Number).indexOf(Number(ano));
-        if(k<1)throw new Error('Não existe a coluna do ano '+ano+' na tabela de renda da planilha.');
+        if(k<1)throw new Error('Não existe a coluna do ano '+ano+' na tabela de '+nome+' da planilha.');
         var col=String.fromCharCode(65+c0+k), cel=col+(linhaCab+1+mesIdx);
         return api('PUT','/values/'+rng(aba,cel)+'?valueInputOption=USER_ENTERED',{values:[[valor===''?'':String(valor).replace('.',',')]]});
       });
@@ -330,13 +337,6 @@ var API={
         var cel=String.fromCharCode(65+c0+k)+(2+r);
         return api('PUT','/values/'+rng(aba,cel)+'?valueInputOption=USER_ENTERED',{values:[[valor===''?'':String(valor).replace('.',',')]]});
       });
-    }).then(API.getDados);
-  },
-  setValor:function(linha,conf,valor){
-    return api('GET','/values/'+rng(ABA_LANC,'B'+linha+':G'+linha)+'?valueRenderOption=UNFORMATTED_VALUE').then(function(j){
-      var r=(j.values||[[]])[0];
-      if(String(r[4])!==String(conf.desc)||Number(r[5])!==Number(conf.valor))throw new Error('A planilha mudou. Atualize o app e tente de novo.');
-      return api('PUT','/values/'+rng(ABA_LANC,'G'+linha)+'?valueInputOption=USER_ENTERED',{values:[[String(valor).replace('.',',')]]});
     }).then(API.getDados);
   },
   apagarGasto:function(linha,conf){
@@ -407,7 +407,7 @@ function rPainel(){
   $('pAno').onchange=function(){S.ano=+this.value;rPainel()};
   var mes=D.meses[S.mes],ano=S.ano;
   var doMes=function(l){return l.ano===ano&&l.mes===mes};
-  var sem=soma(function(l){return doMes(l)&&l.cat!==CARTAO}), cart=soma(function(l){return doMes(l)&&l.cat===CARTAO});
+  var sem=soma(function(l){return doMes(l)&&l.cat!==CARTAO}), cart=cartao(S.mes,ano);
   var prev=previstoTotal(ano), r=renda(S.mes,ano), uso=prev?sem/prev:0;
   var cats=D.categorias.filter(function(c){return c!==CARTAO}).map(function(c){return {c:c,v:soma(function(l){return doMes(l)&&l.cat===c}),p:previsto(c,ano)}}).filter(function(x){return x.v}).sort(function(a,b){return b.v-a.v});
   var ult=D.lancamentos.filter(function(l){return doMes(l)&&l.valor!=null&&!/planilha original/.test(l.desc)}).slice().reverse();
@@ -465,29 +465,24 @@ function abrirPrevisto(cat,ano){
   if($('pLimpar'))$('pLimpar').onclick=function(){if(this.dataset.c!=='1'){this.dataset.c='1';this.textContent='Toque de novo para confirmar';return}gravar('',this,'Apagando…')};
 }
 function abrirCartao(mesIdx,ano){
-  var mes=D.meses[mesIdx], linhas=D.lancamentos.filter(function(l){return l.ano===ano&&l.mes===mes&&l.cat===CARTAO&&l.valor!=null});
-  var atual=linhas.reduce(function(t,l){return t+l.valor},0);
-  var h='<div style="font-size:18px;font-weight:700">Cartão de crédito em '+esc(mes)+' de '+ano+'</div><div class="muted" style="margin-top:4px">Total gasto no cartão no mês. Vai para a aba Lançamentos na categoria Cartão de crédito, fora do total do mês.</div>'+
-    '<input class="valor" id="cValor" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off" style="margin-top:14px" value="'+(atual?String(Math.round(atual*100)/100).replace('.',','):'')+'">'+
-    '<button class="btn" id="cSalvar">Salvar</button><button class="btn ghost" id="fechar">Cancelar</button><div class="err" id="cErr"></div>';
+  if(!D.cartao){toast('Esta planilha não tem a tabela do cartão na aba Configurações.');return}
+  var atual=cartao(mesIdx,ano);
+  var h='<div style="font-size:18px;font-weight:700">Cartão de crédito em '+esc(D.meses[mesIdx])+' de '+ano+'</div><div class="muted" style="margin-top:4px">Total gasto no cartão no mês. Vai para a planilha (linha Cartão de crédito do Resumo).</div>'+
+    '<input class="valor" id="cValor" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off" style="margin-top:14px" value="'+(atual?String(atual).replace('.',','):'')+'">'+
+    '<button class="btn" id="cSalvar">Salvar</button>'+(atual?'<button class="btn ghost" id="cLimpar">Apagar o valor deste mês</button>':'')+'<button class="btn ghost" id="fechar">Cancelar</button><div class="err" id="cErr"></div>';
   $('sheet').innerHTML=h;$('sheetbg').classList.add('on');$('cValor').focus();
   $('fechar').onclick=fecharSheet;
-  $('cSalvar').onclick=function(){
-    var btn=this,v=$('cValor').value.replace(/[^\d,\.]/g,'');if(v.indexOf(',')>=0)v=v.replace(/\./g,'').replace(',','.');
-    var n=parseFloat(v);if(!(n>0)){$('cErr').textContent='Digite o valor gasto no cartão.';return}
-    btn.disabled=true;btn.textContent='Salvando…';
-    var p;
-    if(!linhas.length){
-      var hj=D.hoje.split('-').map(Number), dia=(hj[0]===ano&&hj[1]-1===mesIdx)?D.hoje:ano+'-'+String(mesIdx+1).padStart(2,'0')+'-01';
-      p=API.addGasto({data:dia,cat:CARTAO,desc:'Fatura do cartão',valor:n,pag:''});
-    }else{
-      var ult=linhas[linhas.length-1], outros=atual-ult.valor, novo=Math.round((n-outros)*100)/100;
-      if(novo<=0){btn.disabled=false;btn.textContent='Salvar';$('cErr').textContent='Este mês tem '+linhas.length+' lançamentos de cartão que já somam mais que isso. Ajuste pela tela Lançamentos.';return}
-      p=API.setValor(ult.linha,{desc:ult.desc,valor:ult.valor},novo);
-    }
-    p.then(function(d){fecharSheet();toast('Cartão salvo: '+brl(n));receber(d)})
+  var gravar=function(valor,btn,txt){
+    btn.disabled=true;btn.textContent=txt;
+    API.setMes(32,'cartão',mesIdx,ano,valor).then(function(d){fecharSheet();toast(valor===''?'Cartão apagado':'Cartão salvo: '+brl(valor));receber(d)})
       .catch(function(e){falha(e,function(e){btn.disabled=false;btn.textContent='Salvar';$('cErr').textContent='Não salvou: '+(e.message||e)})});
   };
+  $('cSalvar').onclick=function(){
+    var v=$('cValor').value.replace(/[^\d,\.]/g,'');if(v.indexOf(',')>=0)v=v.replace(/\./g,'').replace(',','.');
+    var n=parseFloat(v);if(!(n>0)){$('cErr').textContent='Digite o valor gasto no cartão.';return}
+    gravar(n,this,'Salvando…');
+  };
+  if($('cLimpar'))$('cLimpar').onclick=function(){if(this.dataset.c!=='1'){this.dataset.c='1';this.textContent='Toque de novo para confirmar';return}gravar('',this,'Apagando…')};
 }
 function abrirRenda(mesIdx,ano){
   var atual=renda(mesIdx,ano);
@@ -521,7 +516,7 @@ function rResumo(){
   var tot=new Array(12).fill(0);
   D.categorias.forEach(function(c){
     var p=previsto(c,ano);var cart=c===CARTAO;
-    var vals=D.meses.map(function(m,i){var v=soma(function(l){return l.ano===ano&&l.mes===m&&l.cat===c});if(!cart)tot[i]+=v;return v});
+    var vals=D.meses.map(function(m,i){var v=cart?cartao(i,ano):soma(function(l){return l.ano===ano&&l.mes===m&&l.cat===c});if(!cart)tot[i]+=v;return v});
     if(!vals.some(Boolean)&&!p)return;
     h+='<tr><td class="n"'+(cart?' style="font-style:italic;color:var(--ink3)"':'')+'>'+esc(c)+'</td><td class="prev"'+(cart?'':' data-p="'+esc(c)+'"')+'>'+(cart||!p?'·':curto(p))+'</td>'+vals.map(function(v,i){return '<td class="'+(cart?'':nivel(v,p))+'" data-i="'+esc(c)+'|'+i+'|'+v+'|'+p+'">'+curto(v)+'</td>'}).join('')+'</tr>';
   });
