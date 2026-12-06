@@ -161,6 +161,7 @@ nav .brand,nav .t,nav .sair{display:none}
   .toast{bottom:28px;left:calc(50% + 118px)}
   .login{margin-top:18vh}
 }
+.hm .prev{color:var(--ink3);font-style:italic;border-right:1px solid var(--line,#e6e3db)}
 </style>
 </head>
 <body>
@@ -450,17 +451,17 @@ function rResumo(){
   $('ctrls').innerHTML=sel('rAno',anos(),S.rAno);
   $('rAno').onchange=function(){S.rAno=+this.value;rResumo()};
   var ano=S.rAno;
-  var h='<div class="card" style="padding:10px 14px"><div class="hm-wrap"><table class="hm"><tr><th></th>'+ABREV.map(function(m){return '<th>'+m+'</th>'}).join('')+'</tr>';
+  var h='<div class="card" style="padding:10px 14px"><div class="hm-wrap"><table class="hm"><tr><th></th><th class="prev">Previsto</th>'+ABREV.map(function(m){return '<th>'+m+'</th>'}).join('')+'</tr>';
   var tot=new Array(12).fill(0);
   D.categorias.forEach(function(c){
     var p=previsto(c,ano);var cart=c===CARTAO;
     var vals=D.meses.map(function(m,i){var v=soma(function(l){return l.ano===ano&&l.mes===m&&l.cat===c});if(!cart)tot[i]+=v;return v});
     if(!vals.some(Boolean))return;
-    h+='<tr><td class="n"'+(cart?' style="font-style:italic;color:var(--ink3)"':'')+'>'+esc(c)+'</td>'+vals.map(function(v,i){return '<td class="'+(cart?'':nivel(v,p))+'" data-i="'+esc(c)+'|'+i+'|'+v+'|'+p+'">'+curto(v)+'</td>'}).join('')+'</tr>';
+    h+='<tr><td class="n"'+(cart?' style="font-style:italic;color:var(--ink3)"':'')+'>'+esc(c)+'</td><td class="prev">'+(cart||!p?'·':curto(p))+'</td>'+vals.map(function(v,i){return '<td class="'+(cart?'':nivel(v,p))+'" data-i="'+esc(c)+'|'+i+'|'+v+'|'+p+'">'+curto(v)+'</td>'}).join('')+'</tr>';
   });
-  h+='<tr class="tot"><td class="n">Total</td>'+tot.map(function(v){return '<td>'+curto(v)+'</td>'}).join('')+'</tr>';
-  h+='<tr class="renda"><td class="n">Renda</td>'+D.meses.map(function(m,i){return '<td>'+curto(renda(i,ano))+'</td>'}).join('')+'</tr>';
-  h+='<tr><td class="n" style="font-weight:600">Ficou</td>'+D.meses.map(function(m,i){var f=renda(i,ano)-tot[i];return '<td style="font-weight:600;color:'+(f<0?'var(--red)':'var(--green)')+'">'+(tot[i]||renda(i,ano)?curto(f):'·')+'</td>'}).join('')+'</tr>';
+  h+='<tr class="tot"><td class="n">Total</td><td class="prev">'+curto(previstoTotal(ano))+'</td>'+tot.map(function(v){return '<td>'+curto(v)+'</td>'}).join('')+'</tr>';
+  h+='<tr class="renda"><td class="n">Renda</td><td class="prev"></td>'+D.meses.map(function(m,i){return '<td>'+curto(renda(i,ano))+'</td>'}).join('')+'</tr>';
+  h+='<tr><td class="n" style="font-weight:600">Ficou</td><td class="prev"></td>'+D.meses.map(function(m,i){var f=renda(i,ano)-tot[i];return '<td style="font-weight:600;color:'+(f<0?'var(--red)':'var(--green)')+'">'+(tot[i]||renda(i,ano)?curto(f):'·')+'</td>'}).join('')+'</tr>';
   h+='</table></div><div class="legend"><span class="l0">Dentro do previsto</span><span class="l1">Até 50% acima</span><span class="l2">Até 2,5x</span><span class="l3">Mais de 2,5x</span><span class="ln">Sem previsto</span></div></div>';
   var tAno=tot.reduce(function(a,b){return a+b},0), rAno=D.meses.reduce(function(t,m,i){return t+renda(i,ano)},0);
   h+='<div class="stats"><div class="stat"><span class="muted">Gasto no ano</span><b>'+brl0(tAno)+'</b></div><div class="stat"><span class="muted">Renda no ano</span><b style="color:var(--green)">'+brl0(rAno)+'</b></div><div class="stat"><span class="muted">Ficou</span><b style="color:'+(rAno-tAno<0?'var(--red)':'var(--green)')+'">'+brl0(rAno-tAno)+'</b></div></div>';
