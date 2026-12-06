@@ -161,6 +161,7 @@ nav .brand,nav .t,nav .sair{display:none}
   .toast{bottom:28px;left:calc(50% + 118px)}
   .login{margin-top:18vh}
 }
+.hm td[data-p]{cursor:pointer;text-decoration:underline dotted}
 .hm .prev{color:var(--ink3);font-style:italic;border-right:1px solid var(--line,#e6e3db)}
 </style>
 </head>
@@ -318,6 +319,19 @@ var API={
       });
     }).then(API.getDados);
   },
+  setPrevisto:function(cat,ano,valor){
+    return infoAbas().then(function(info){
+      var aba=info.config?ABA_CONFIG:ABA_RESUMO, c0=info.config?0:15; // cabeçalho "Previsto | 2024 | 2025 | 2026" na linha 2
+      return api('GET','/values/'+rng(aba,(info.config?'A':'P')+'2:Z16')+'?valueRenderOption=UNFORMATTED_VALUE').then(function(j){
+        var v=j.values||[[]], k=(v[0]||[]).map(Number).indexOf(Number(ano)), r=-1;
+        for(var i=1;i<v.length;i++)if(String((v[i]||[])[0]||'').trim()===cat){r=i;break}
+        if(k<1)throw new Error('Não existe a coluna do ano '+ano+' na tabela de previsto da planilha.');
+        if(r<0)throw new Error('Não achei a categoria "'+cat+'" na tabela de previsto.');
+        var cel=String.fromCharCode(65+c0+k)+(2+r);
+        return api('PUT','/values/'+rng(aba,cel)+'?valueInputOption=USER_ENTERED',{values:[[valor===''?'':String(valor).replace('.',',')]]});
+      });
+    }).then(API.getDados);
+  },
   apagarGasto:function(linha,conf){
     return infoAbas().then(function(info){
       return api('GET','/values/'+rng(ABA_LANC,'B'+linha+':G'+linha)+'?valueRenderOption=UNFORMATTED_VALUE').then(function(j){
@@ -423,6 +437,25 @@ function abrirItem(linha){
     API.apagarGasto(l.linha,{desc:l.desc,valor:l.valor}).then(function(d){fecharSheet();toast('Gasto apagado');receber(d)}).catch(function(e){fecharSheet();falha(e)});
   };
 }
+function abrirPrevisto(cat,ano){
+  var atual=previsto(cat,ano);
+  var h='<div style="font-size:18px;font-weight:700">Previsto de '+esc(cat)+' em '+ano+'</div><div class="muted" style="margin-top:4px">Valor por mês. Vai para a planilha e atualiza o Painel e o Resumo.</div>'+
+    '<input class="valor" id="pValor" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off" style="margin-top:14px" value="'+(atual?String(atual).replace('.',','):'')+'">'+
+    '<button class="btn" id="pSalvar">Salvar previsto</button>'+(atual?'<button class="btn ghost" id="pLimpar">Apagar previsto</button>':'')+'<button class="btn ghost" id="fechar">Cancelar</button><div class="err" id="pErr"></div>';
+  $('sheet').innerHTML=h;$('sheetbg').classList.add('on');$('pValor').focus();
+  $('fechar').onclick=fecharSheet;
+  var gravar=function(valor,btn,txt){
+    btn.disabled=true;btn.textContent=txt;
+    API.setPrevisto(cat,ano,valor).then(function(d){fecharSheet();toast(valor===''?'Previsto apagado':'Previsto salvo: '+brl(valor));receber(d)})
+      .catch(function(e){falha(e,function(e){btn.disabled=false;btn.textContent='Salvar previsto';$('pErr').textContent='Não salvou: '+(e.message||e)})});
+  };
+  $('pSalvar').onclick=function(){
+    var v=$('pValor').value.replace(/[^\d,\.]/g,'');if(v.indexOf(',')>=0)v=v.replace(/\./g,'').replace(',','.');
+    var n=parseFloat(v);if(!(n>=0)||v===''){$('pErr').textContent='Digite o valor previsto.';return}
+    gravar(n,this,'Salvando…');
+  };
+  if($('pLimpar'))$('pLimpar').onclick=function(){if(this.dataset.c!=='1'){this.dataset.c='1';this.textContent='Toque de novo para confirmar';return}gravar('',this,'Apagando…')};
+}
 function abrirRenda(mesIdx,ano){
   var atual=renda(mesIdx,ano);
   var h='<div style="font-size:18px;font-weight:700">Renda de '+esc(D.meses[mesIdx])+' de '+ano+'</div><div class="muted" style="margin-top:4px">O valor vai para a planilha e atualiza o Painel e o Resumo.</div>'+
@@ -456,8 +489,8 @@ function rResumo(){
   D.categorias.forEach(function(c){
     var p=previsto(c,ano);var cart=c===CARTAO;
     var vals=D.meses.map(function(m,i){var v=soma(function(l){return l.ano===ano&&l.mes===m&&l.cat===c});if(!cart)tot[i]+=v;return v});
-    if(!vals.some(Boolean))return;
-    h+='<tr><td class="n"'+(cart?' style="font-style:italic;color:var(--ink3)"':'')+'>'+esc(c)+'</td><td class="prev">'+(cart||!p?'·':curto(p))+'</td>'+vals.map(function(v,i){return '<td class="'+(cart?'':nivel(v,p))+'" data-i="'+esc(c)+'|'+i+'|'+v+'|'+p+'">'+curto(v)+'</td>'}).join('')+'</tr>';
+    if(!vals.some(Boolean)&&!p)return;
+    h+='<tr><td class="n"'+(cart?' style="font-style:italic;color:var(--ink3)"':'')+'>'+esc(c)+'</td><td class="prev"'+(cart?'':' data-p="'+esc(c)+'"')+'>'+(cart||!p?'·':curto(p))+'</td>'+vals.map(function(v,i){return '<td class="'+(cart?'':nivel(v,p))+'" data-i="'+esc(c)+'|'+i+'|'+v+'|'+p+'">'+curto(v)+'</td>'}).join('')+'</tr>';
   });
   h+='<tr class="tot"><td class="n">Total</td><td class="prev">'+curto(previstoTotal(ano))+'</td>'+tot.map(function(v){return '<td>'+curto(v)+'</td>'}).join('')+'</tr>';
   h+='<tr class="renda"><td class="n">Renda</td><td class="prev"></td>'+D.meses.map(function(m,i){return '<td>'+curto(renda(i,ano))+'</td>'}).join('')+'</tr>';
@@ -465,8 +498,9 @@ function rResumo(){
   h+='</table></div><div class="legend"><span class="l0">Dentro do previsto</span><span class="l1">Até 50% acima</span><span class="l2">Até 2,5x</span><span class="l3">Mais de 2,5x</span><span class="ln">Sem previsto</span></div></div>';
   var tAno=tot.reduce(function(a,b){return a+b},0), rAno=D.meses.reduce(function(t,m,i){return t+renda(i,ano)},0);
   h+='<div class="stats"><div class="stat"><span class="muted">Gasto no ano</span><b>'+brl0(tAno)+'</b></div><div class="stat"><span class="muted">Renda no ano</span><b style="color:var(--green)">'+brl0(rAno)+'</b></div><div class="stat"><span class="muted">Ficou</span><b style="color:'+(rAno-tAno<0?'var(--red)':'var(--green)')+'">'+brl0(rAno-tAno)+'</b></div></div>';
-  h+='<p class="muted" style="text-align:center;margin-top:12px">Toque num mês para ver o valor exato.</p>';
+  h+='<p class="muted" style="text-align:center;margin-top:12px">Toque num mês para ver o valor exato, ou no previsto para alterar.</p>';
   $('v-resumo').innerHTML=h;
+  document.querySelectorAll('#v-resumo td[data-p]').forEach(function(td){td.onclick=function(){abrirPrevisto(td.dataset.p,ano)}});
   document.querySelectorAll('#v-resumo td[data-i]').forEach(function(td){td.onclick=function(){var a=td.dataset.i.split('|');var v=+a[2],p=+a[3];toast(a[0]+' · '+D.meses[+a[1]]+': '+brl(v)+(p&&v?' ('+pct(v/p)+' do previsto)':''))}});
 }
 
