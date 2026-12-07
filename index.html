@@ -543,7 +543,7 @@ function rComparar(){
   g.forEach(function(x){h+='<div style="margin-top:10px;font-weight:600">'+x.a+'</div><div class="yr"><span class="muted">Gasto</span><div class="bar"><i style="width:'+(x.t/mx*100)+'%;background:#1f2a37"></i></div><span>'+brl0(x.t)+'</span></div><div class="yr"><span class="muted">Renda</span><div class="bar"><i style="width:'+(x.r/mx*100)+'%;background:#1d9e75"></i></div><span style="color:var(--green)">'+brl0(x.r)+'</span></div>'});
   h+='</div><div class="sect">Por categoria</div><div class="cmpgrid">';
   D.categorias.forEach(function(c){
-    var vs=as.map(function(a){return tot(a,function(l){return l.cat===c})});if(!vs.some(Boolean))return;
+    var vs=as.map(function(a){return c===CARTAO?D.meses.reduce(function(t,m,i){return t+cartao(i,a)},0):tot(a,function(l){return l.cat===c})});if(!vs.some(Boolean))return;
     var m=Math.max.apply(null,vs),a1=vs[as.indexOf(pen)],a2=vs[as.indexOf(ult)];
     var chg=a1?(a2/a1-1):null;
     h+='<div class="card cmp"><h3>'+esc(c)+(chg!=null?'<span class="chg '+(chg>0?'up':'down')+'">'+(chg>0?'+':'')+Math.round(chg*100)+'%</span>':'')+'</h3>';
@@ -584,7 +584,7 @@ function rNovo(){
   $('titulo').textContent='Novo gasto';$('ctrls').innerHTML='';
   var freq={};var lim=D.lancamentos.length-300;
   D.lancamentos.forEach(function(l,i){if(i>lim&&l.valor!=null)freq[l.cat]=(freq[l.cat]||0)+1});
-  var cats=D.categorias.slice().sort(function(a,b){return (freq[b]||0)-(freq[a]||0)});
+  var cats=D.categorias.filter(function(c){return c!==CARTAO||!D.cartao}).sort(function(a,b){return (freq[b]||0)-(freq[a]||0)});
   var vis=S.maisCats?cats:cats.slice(0,6);
   var h='<div class="card" style="text-align:center"><div class="muted">Valor</div><input class="valor" id="nValor" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off"></div>';
   h+='<div class="lbl">Categoria</div><div class="chips">'+vis.map(function(c){return '<button class="chip'+(S.nCat===c?' on':'')+'" data-c="'+esc(c)+'">'+esc(c)+'</button>'}).join('')+(S.maisCats?'':'<button class="chip" id="maisCats">+ '+(cats.length-6)+'</button>')+'</div>';
