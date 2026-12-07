@@ -35,6 +35,9 @@ main{padding:14px 14px 0}
 .bar{height:8px;background:#efede6;border-radius:5px;overflow:hidden}
 .bar>i{display:block;height:100%;border-radius:5px}
 .stats{display:flex;gap:10px}
+.seg{display:flex;background:var(--line);border-radius:10px;padding:3px;margin:0 0 12px}
+.seg button{flex:1;border:0;background:none;padding:8px;border-radius:8px;font:inherit;font-weight:600;color:var(--ink2);cursor:pointer}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .stats.s4{display:grid;grid-template-columns:1fr 1fr}
 .stat{flex:1;background:var(--paper);border-radius:10px;padding:10px}
 .stat b{display:block;font-size:17px;margin-top:2px}
@@ -191,7 +194,7 @@ nav .brand,nav .t,nav .sair{display:none}
 
 <script>
 var D=null, V='painel';
-var S={ano:null, mes:null, rAno:null, lAno:'', lMes:'', busca:'', limite:150, nCat:'', nPag:'', maisCats:false};
+var S={ano:null, mes:null, rAno:null, lAno:'', lMes:'', busca:'', limite:150, lTipo:'gastos', nCat:'', nPag:'', maisCats:false};
 var MCOR=['#378ADD','#D4537E','#1D9E75','#BA7517','#534AB7','#D85A30','#639922','#185FA5','#993556','#E24B4A','#7F77DD','#0F6E56'];
 var ABREV=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 var CARTAO='Cartão de crédito';
@@ -613,7 +616,7 @@ function rComparar(){
 /* ---------- Lançamentos ---------- */
 function rLanc(){
   $('titulo').textContent='Lançamentos';
-  $('ctrls').innerHTML=sel('lAno',[['','Todos os anos']].concat(anos().map(function(a){return [String(a),String(a)]})),S.lAno)+sel('lMes',[['','Todos os meses']].concat(D.meses.map(function(m){return [m,m]})),S.lMes)+'<input class="search" id="busca" placeholder="Buscar: ifood, uber, mercado…" value="'+esc(S.busca)+'">';
+  $('ctrls').innerHTML=sel('lAno',[['','Todos os anos']].concat(anos().map(function(a){return [String(a),String(a)]})),S.lAno)+sel('lMes',[['','Todos os meses']].concat(D.meses.map(function(m){return [m,m]})),S.lMes)+'<input class="search" id="busca" placeholder="'+(S.lTipo==='entradas'&&D.entradas?'Buscar: freela, venda…':'Buscar: ifood, uber, mercado…')+'" value="'+esc(S.busca)+'">';
   $('lAno').onchange=function(){S.lAno=this.value;S.limite=150;lista()};
   $('lMes').onchange=function(){S.lMes=this.value;S.limite=150;lista()};
   $('busca').oninput=function(){S.busca=this.value;S.limite=150;lista()};
@@ -624,15 +627,41 @@ function lista(){
   var ls=D.lancamentos.filter(function(l){return (!S.lAno||String(l.ano)===S.lAno)&&(!S.lMes||l.mes===S.lMes)&&(!q||(l.desc+' '+l.cat).toLowerCase().indexOf(q)>=0)}).slice().reverse();
   var mostra=ls.slice(0,S.limite),grupos=[],k=null;
   mostra.forEach(function(l){var key=l.ano+'|'+l.mes;if(key!==k){grupos.push({ano:l.ano,mes:l.mes,itens:[]});k=key}grupos[grupos.length-1].itens.push(l)});
-  var h='';
-  if(!ls.length)h='<div class="card muted">Nenhum lançamento encontrado.</div>';
+  var h=segLanc();
+  if(S.lTipo==='entradas')return listaEntradas(q);
+  if(!ls.length)h+='<div class="card muted">Nenhum lançamento encontrado.</div>';
   grupos.forEach(function(g){
     var t=soma(function(l){return l.ano===g.ano&&l.mes===g.mes&&l.cat!==CARTAO&&(!q||(l.desc+' '+l.cat).toLowerCase().indexOf(q)>=0)});
     h+='<div class="grp"><div class="grp-h" style="border-left-color:'+MCOR[D.meses.indexOf(g.mes)]+'"><span>'+esc(g.mes)+' '+g.ano+'</span><span class="muted" style="font-weight:600">'+brl(t)+'</span></div><div class="grp-b">'+g.itens.map(itemHtml).join('')+'</div></div>';
   });
   if(ls.length>S.limite)h+='<button class="more" id="mais">Mostrar mais ('+(ls.length-S.limite)+' restantes)</button>';
-  var box=$('v-lanc');box.innerHTML=h;ligarItens('v-lanc');
+  var box=$('v-lanc');box.innerHTML=h;ligarItens('v-lanc');ligarSeg();
   if($('mais'))$('mais').onclick=function(){S.limite+=200;lista()};
+}
+// abas Gastos | Entradas no topo da tela Lançamentos (só quando a planilha tem a aba Entradas)
+function segLanc(){
+  if(!D.entradas){S.lTipo='gastos';return ''}
+  return '<div class="seg"><button data-t="gastos"'+(S.lTipo==='gastos'?' class="on"':'')+'>Gastos</button><button data-t="entradas"'+(S.lTipo==='entradas'?' class="on"':'')+'>Entradas</button></div>';
+}
+function ligarSeg(){document.querySelectorAll('#v-lanc .seg button').forEach(function(b){b.onclick=function(){if(S.lTipo===b.dataset.t)return;S.lTipo=b.dataset.t;S.limite=150;rLanc()}})}
+function listaEntradas(q){
+  var es=D.entradas.filter(function(e){return (!S.lAno||String(e.ano)===S.lAno)&&(!S.lMes||e.mes===S.lMes)&&(!q||(e.desc+' '+e.tipo).toLowerCase().indexOf(q)>=0)}).slice().reverse();
+  var grupos=[],k=null;
+  es.slice(0,S.limite).forEach(function(e){var key=e.ano+'|'+e.mes;if(key!==k){grupos.push({ano:e.ano,mes:e.mes,itens:[]});k=key}grupos[grupos.length-1].itens.push(e)});
+  var h=segLanc()+'<button class="btn" id="novaEnt" style="margin:0 0 12px">+ Nova entrada</button>';
+  if(!es.length)h+='<div class="card muted">Nenhuma entrada encontrada.</div>';
+  grupos.forEach(function(g){
+    var t=g.itens.reduce(function(a,e){return a+e.valor},0);
+    h+='<div class="grp"><div class="grp-h" style="border-left-color:'+MCOR[D.meses.indexOf(g.mes)]+'"><span>'+esc(g.mes)+' '+g.ano+'</span><span class="muted" style="font-weight:600">'+brl(t)+'</span></div><div class="grp-b">'+g.itens.map(function(e){
+      var dt=e.data?e.data.slice(8,10)+'/'+e.data.slice(5,7):'';
+      return '<div class="item" data-e="'+e.linha+'"><div class="d"><div>'+esc(e.desc)+'</div><div class="muted">'+(dt?dt+' · ':'')+esc(e.tipo)+'</div></div><div class="v" style="color:var(--green)">'+brl(e.valor)+'</div></div>'}).join('')+'</div></div>';
+  });
+  if(es.length>S.limite)h+='<button class="more" id="mais">Mostrar mais ('+(es.length-S.limite)+' restantes)</button>';
+  $('v-lanc').innerHTML=h;ligarSeg();
+  if($('mais'))$('mais').onclick=function(){S.limite+=200;lista()};
+  $('novaEnt').onclick=function(){var hj=D.hoje.split('-').map(Number);var a=S.lAno?+S.lAno:hj[0],m=S.lMes?D.meses.indexOf(S.lMes):hj[1]-1;abrirExtra(m,a)};
+  document.querySelectorAll('#v-lanc .item[data-e]').forEach(function(el){el.onclick=function(){
+    var e=D.entradas.filter(function(x){return x.linha===+el.dataset.e})[0];if(e)abrirExtra(D.meses.indexOf(e.mes),e.ano)}});
 }
 
 /* ---------- Novo gasto ---------- */
