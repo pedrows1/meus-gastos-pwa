@@ -209,7 +209,9 @@ function colAno(tab,ano){return tab[0].map(Number).indexOf(Number(ano))}
 function previsto(cat,ano){var c=colAno(D.previsto,ano);if(c<1)return 0;for(var i=1;i<D.previsto.length;i++)if(D.previsto[i][0]===cat)return Number(D.previsto[i][c])||0;return 0}
 function previstoTotal(ano){return D.categorias.filter(function(c){return c!==CARTAO}).reduce(function(t,c){return t+previsto(c,ano)},0)}
 // gasto no cartão do mês: tabela da Configurações; planilhas sem ela somam os lançamentos da categoria
-function cartao(mesIdx,ano){if(!D.cartao){var m=D.meses[mesIdx];return D.lancamentos.reduce(function(t,l){return t+(l.ano===ano&&l.mes===m&&l.cat===CARTAO&&l.valor?l.valor:0)},0)}var c=colAno(D.cartao,ano);if(c<1)return 0;return Number(D.cartao[mesIdx+1][c])||0}
+// a partir de dezembro de 2026 o cartão é automático: soma dos lançamentos com Pagamento = Cartão
+function cartaoAuto(mesIdx,ano){return ano>2026||(ano===2026&&mesIdx>=11)}
+function cartao(mesIdx,ano){if(cartaoAuto(mesIdx,ano)){var mm=D.meses[mesIdx];return D.lancamentos.reduce(function(t,l){return t+(l.ano===ano&&l.mes===mm&&l.pag==='Cartão'&&l.valor?l.valor:0)},0)}if(!D.cartao){var m=D.meses[mesIdx];return D.lancamentos.reduce(function(t,l){return t+(l.ano===ano&&l.mes===m&&l.cat===CARTAO&&l.valor?l.valor:0)},0)}var c=colAno(D.cartao,ano);if(c<1)return 0;return Number(D.cartao[mesIdx+1][c])||0}
 function renda(mesIdx,ano){var c=colAno(D.renda,ano);if(c<1)return 0;return Number(D.renda[mesIdx+1][c])||0}
 function nivel(v,p){if(!v)return '';if(!p)return 'ln';var r=v/p;return r<=1?'l0':r<=1.5?'l1':r<=2.5?'l2':'l3'}
 function corNivel(v,p){var n=nivel(v,p);return n==='l0'?'#1d9e75':n==='l1'?'#e0a54a':n==='l2'?'#e48a5c':n==='l3'?'#d9583f':'#b4b7bc'}
@@ -413,7 +415,7 @@ function rPainel(){
   var ult=D.lancamentos.filter(function(l){return doMes(l)&&l.valor!=null&&!/planilha original/.test(l.desc)}).slice().reverse();
   var h='<div class="kpis"><div class="card"><div class="muted">Gasto no mês (sem cartão)</div><div class="big">'+brl(sem)+'</div>';
   if(prev)h+='<div class="bar" style="margin:10px 0 6px"><i style="width:'+Math.min(100,uso*100)+'%;background:'+(uso>1?'#d9583f':'#1d9e75')+'"></i></div><div class="muted">'+pct(uso)+' do previsto ('+brl0(prev)+')</div>';
-  h+='</div><div class="stats"><button class="stat statbtn" id="editRenda" type="button"><span class="muted">Renda <span class="edit">✎ '+(r?'editar':'lançar')+'</span></span><b style="color:var(--green)">'+(r?brl0(r):'—')+'</b></button><div class="stat"><span class="muted">Ficou na conta</span><b style="color:'+(r-sem<0?'var(--red)':'var(--green)')+'">'+brl0(r-sem)+'</b></div><button class="stat statbtn" id="editCartao" type="button"><span class="muted">Cartão <span class="edit">✎ '+(cart?'editar':'lançar')+'</span></span><b>'+(cart?brl0(cart):'—')+'</b></button></div></div>';
+  h+='</div><div class="stats"><button class="stat statbtn" id="editRenda" type="button"><span class="muted">Renda <span class="edit">✎ '+(r?'editar':'lançar')+'</span></span><b style="color:var(--green)">'+(r?brl0(r):'—')+'</b></button><div class="stat"><span class="muted">Ficou na conta</span><b style="color:'+(r-sem<0?'var(--red)':'var(--green)')+'">'+brl0(r-sem)+'</b></div><button class="stat statbtn" id="editCartao" type="button"><span class="muted">Cartão <span class="edit">'+(cartaoAuto(S.mes,ano)?'automático':'✎ '+(cart?'editar':'lançar'))+'</span></span><b>'+(cart?brl0(cart):'—')+'</b></button></div></div>';
   h+='<div class="p-two"><div><div class="sect">Categorias do mês</div><div class="card">';
   if(!cats.length)h+='<div class="muted">Nenhum gasto neste mês ainda.</div>';
   cats.forEach(function(x){h+='<div class="catrow"><span>'+esc(x.c)+'</span><b>'+brl(x.v)+'</b><div class="bar"><i style="width:'+(x.p?Math.min(100,x.v/x.p*100):100)+'%;background:'+corNivel(x.v,x.p)+'"></i></div><span class="muted" style="grid-column:1/3">'+(x.p?pct(x.v/x.p)+' do previsto de '+brl0(x.p):'sem previsto')+'</span></div>'});
@@ -465,6 +467,7 @@ function abrirPrevisto(cat,ano){
   if($('pLimpar'))$('pLimpar').onclick=function(){if(this.dataset.c!=='1'){this.dataset.c='1';this.textContent='Toque de novo para confirmar';return}gravar('',this,'Apagando…')};
 }
 function abrirCartao(mesIdx,ano){
+  if(cartaoAuto(mesIdx,ano)){toast('Automático: soma dos gastos com pagamento Cartão ('+brl(cartao(mesIdx,ano))+')');return}
   if(!D.cartao){toast('Esta planilha não tem a tabela do cartão na aba Configurações.');return}
   var atual=cartao(mesIdx,ano);
   var h='<div style="font-size:18px;font-weight:700">Cartão de crédito em '+esc(D.meses[mesIdx])+' de '+ano+'</div><div class="muted" style="margin-top:4px">Total gasto no cartão no mês. Vai para a planilha (linha Cartão de crédito do Resumo).</div>'+
