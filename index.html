@@ -184,7 +184,7 @@ nav .brand,nav .t,nav .sair{display:none}
   <div class="brand"><img src="icons/icon-192.png" alt="">Meus gastos</div>
   <button data-v="painel" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Painel</button>
   <button data-v="resumo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="10" y="3" width="5" height="5" rx="1"/><rect x="17" y="3" width="4" height="5" rx="1"/><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/><rect x="17" y="10" width="4" height="5" rx="1"/><rect x="3" y="17" width="18" height="4" rx="1"/></svg>Resumo</button>
-  <button data-v="novo" class="plus" aria-label="Novo gasto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg><span class="t">Novo gasto</span></button>
+  <button data-v="novo" class="plus" aria-label="Novo lançamento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg><span class="t">Novo lançamento</span></button>
   <button data-v="comparar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Comparar</button>
   <button data-v="lanc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Lançamentos</button>
   <button class="sair" id="trocar" type="button">Trocar planilha ou conta</button>
@@ -194,7 +194,7 @@ nav .brand,nav .t,nav .sair{display:none}
 
 <script>
 var D=null, V='painel';
-var S={ano:null, mes:null, rAno:null, lAno:'', lMes:'', busca:'', limite:150, lTipo:'gastos', nCat:'', nPag:'', maisCats:false};
+var S={ano:null, mes:null, rAno:null, lAno:'', lMes:'', busca:'', limite:150, lTipo:'gastos', nTipo:'gasto', eTipo:'', nCat:'', nPag:'', maisCats:false};
 var MCOR=['#378ADD','#D4537E','#1D9E75','#BA7517','#534AB7','#D85A30','#639922','#185FA5','#993556','#E24B4A','#7F77DD','#0F6E56'];
 var ABREV=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 var CARTAO='Cartão de crédito';
@@ -666,12 +666,15 @@ function listaEntradas(q){
 
 /* ---------- Novo gasto ---------- */
 function rNovo(){
+  if(!D.entradas)S.nTipo='gasto';
+  var seg=D.entradas?'<div class="seg" id="nSeg"><button data-t="gasto"'+(S.nTipo==='gasto'?' class="on"':'')+'>Gasto</button><button data-t="entrada"'+(S.nTipo==='entrada'?' class="on"':'')+'>Entrada</button></div>':'';
+  if(S.nTipo==='entrada')return rNovaEntrada(seg);
   $('titulo').textContent='Novo gasto';$('ctrls').innerHTML='';
   var freq={};var lim=D.lancamentos.length-300;
   D.lancamentos.forEach(function(l,i){if(i>lim&&l.valor!=null)freq[l.cat]=(freq[l.cat]||0)+1});
   var cats=D.categorias.filter(function(c){return c!==CARTAO||!D.cartao}).sort(function(a,b){return (freq[b]||0)-(freq[a]||0)});
   var vis=S.maisCats?cats:cats.slice(0,6);
-  var h='<div class="card" style="text-align:center"><div class="muted">Valor</div><input class="valor" id="nValor" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off"></div>';
+  var h=seg+'<div class="card" style="text-align:center"><div class="muted">Valor</div><input class="valor" id="nValor" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off"></div>';
   h+='<div class="lbl">Categoria</div><div class="chips">'+vis.map(function(c){return '<button class="chip'+(S.nCat===c?' on':'')+'" data-c="'+esc(c)+'">'+esc(c)+'</button>'}).join('')+(S.maisCats?'':'<button class="chip" id="maisCats">+ '+(cats.length-6)+'</button>')+'</div>';
   h+='<div class="lbl">Descrição</div><input class="field" id="nDesc" placeholder="Ex.: iFood, Uber, Nagumo" autocomplete="off">';
   h+='<div class="lbl">Pagamento</div><div class="chips">'+D.pagamentos.map(function(p){return '<button class="chip'+(S.nPag===p?' on':'')+'" data-p="'+p+'">'+p+'</button>'}).join('')+'</div>';
@@ -686,6 +689,38 @@ function rNovo(){
   $('nData').onchange=function(){S.nData=this.value};
   ['nValor','nDesc'].forEach(function(id){$(id).oninput=function(){$('nErr').textContent=''}});
   $('salvar').onclick=salvar;
+  ligarSegNovo();
+}
+function ligarSegNovo(){document.querySelectorAll('#nSeg button').forEach(function(b){b.onclick=function(){if(S.nTipo===b.dataset.t)return;S.nTipo=b.dataset.t;$('nErr').textContent='';rNovo()}})}
+// aba Entrada da tela do +: grava na aba Entradas
+function rNovaEntrada(seg){
+  $('titulo').textContent='Nova entrada';$('ctrls').innerHTML='';
+  var h=seg+'<div class="card" style="text-align:center"><div class="muted">Valor</div><input class="valor" id="nValor" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off" style="color:var(--green)"></div>';
+  h+='<div class="lbl">Tipo</div><div class="chips">'+TIPOS_ENT.map(function(t){return '<button class="chip'+(S.eTipo===t?' on':'')+'" data-t2="'+t+'">'+t+'</button>'}).join('')+'</div>';
+  h+='<div class="lbl">Descrição</div><input class="field" id="nDesc" placeholder="Ex.: Projeto do site, venda da bike" autocomplete="off">';
+  h+='<div class="lbl">Data</div><input class="field" type="date" id="nData" value="'+(S.nData||D.hoje)+'">';
+  h+='<button class="btn" id="salvar" style="background:var(--green)">Salvar entrada</button><div class="err" id="nErr"></div>';
+  var keep={v:$('nValor')?$('nValor').value:'',d:$('nDesc')?$('nDesc').value:''};
+  $('v-novo').innerHTML=h;
+  $('nValor').value=keep.v;$('nDesc').value=keep.d;
+  document.querySelectorAll('#v-novo [data-t2]').forEach(function(b){b.onclick=function(){S.eTipo=b.dataset.t2;rNovo()}});
+  $('nData').onchange=function(){S.nData=this.value};
+  ['nValor','nDesc'].forEach(function(id){$(id).oninput=function(){$('nErr').textContent=''}});
+  $('salvar').onclick=function(){
+    var v=$('nValor').value.replace(/[^\d,\.]/g,'');if(v.indexOf(',')>=0)v=v.replace(/\./g,'').replace(',','.');
+    var valor=parseFloat(v);
+    if(!(valor>0)){$('nErr').textContent='Digite o valor da entrada.';return}
+    if(!S.eTipo){$('nErr').textContent='Escolha o tipo.';return}
+    var b=this;b.disabled=true;b.textContent='Salvando…';
+    var g={valor:valor,tipo:S.eTipo,desc:$('nDesc').value,data:$('nData').value||D.hoje};
+    API.addEntrada(g).then(function(d){
+      toast('Entrada salva: '+brl(valor)+' ('+g.tipo+')');
+      var p=g.data.split('-').map(Number);S.ano=p[0];S.mes=p[1]-1;
+      S.eTipo='';S.nTipo='gasto';$('nValor').value='';$('nDesc').value='';
+      receber(d);ir('painel');
+    }).catch(function(e){falha(e,function(e){b.disabled=false;b.textContent='Salvar entrada';$('nErr').textContent='Não salvou: '+(e.message||e)})});
+  };
+  ligarSegNovo();
 }
 function salvar(){
   var v=$('nValor').value.replace(/[^\d,\.]/g,'');
